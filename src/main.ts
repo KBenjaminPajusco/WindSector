@@ -1,6 +1,6 @@
 import './style.css';
 import * as maplibregl from 'maplibre-gl';
-import { FIELD_BBOX, MODELS, ZONES, Zone } from './config';
+import { MODELS, Region, REGIONS, regionById, Zone, zonesOf } from './config';
 import { fetchForecast, fetchHistory, Grid, regionalGrid, sampleField, WindSeries, zoneGrid } from './forecast';
 import { WindMap } from './map';
 import { loadMeteoFrance, loadMetar, loadOpenWindMap, loadMFHistory, SOURCE_LABEL, Station } from './sources/stations';
@@ -9,21 +9,35 @@ import { histogram, probBar, Pt, windChart } from './ui/charts';
 import { compass, el, fmt, fmtTime, speedColor, windName } from './util';
 
 // ---------------------------------------------------------------- state
+const initialRegion: Region = regionById(new URLSearchParams(location.search).get('region') ?? localStorage.getItem('ws-region'));
 const state = {
-  model: MODELS[0].id,
-  grid: regionalGrid(),
+  region: initialRegion,
+  model: initialRegion.models[0],
+  grid: regionalGrid(initialRegion),
   fc: null as WindSeries | null,
   ti: 0,
   stations: [] as Station[],
-  zone: ZONES[0] as Zone,
-  zoneGrid: zoneGrid(ZONES[0]),
+  zone: zonesOf(initialRegion)[0] as Zone,
+  zoneGrid: zoneGrid(zonesOf(initialRegion)[0]),
   zoneFc: null as WindSeries | null,
   hist: new Map<string, WindSeries>(),
   result: null as AnalogResult | null,
+  sar: [] as SarMap[],
 };
 
+/** Sentinel-1 climatology (pipeline/sar_wind): per wind sector, local wind / water-body median on a grid. */
+interface SarMap {
+  label: string;
+  step: number;
+  lon: number[];
+  lat: number[];
+  sectors: Record<string, { n: number; ratio: (number | null)[][] }>;
+}
+const SECTORS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const SECTOR_FR: Record<string, string> = { N: 'N', NE: 'NE', E: 'E', SE: 'SE', S: 'S', SW: 'SO', W: 'O', NW: 'NO' };
+
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const wm = new WindMap($('map'));
+const wm = new WindMap($('map'), state.region);
 
 function toast(msg: string, ms = 4000) {
   const t = $('toast');
@@ -35,7 +49,53 @@ function toast(msg: string, ms = 4000) {
 
 // ---------------------------------------------------------------- header controls
 const modelSel = $<HTMLSelectElement>('model');
-for (const m of MODELS) modelSel.append(el('option', { value: m.id }, `${m.name} (${m.res})`));
+function fillModels() {
+  modelSel.replaceChildren(
+    ...MODELS.filter((m) => state.region.models.includes(m.id)).map((m) => el('option', { value: m.id }, `${m.name} (${m.res})`)),
+  );
+  modelSel.value = state.model;
+}
+fillModels();
+
+const regionSel = $<HTMLSelectElement>('region');
+for (const r of REGIONS) regionSel.append(el('option', { value: r.id }, r.name));
+regionSel.value = state.region.id;
+regionSel.onchange = () => switchRegion(regionById(regionSel.value));
+
+function applyRegionLabels() {
+  $('region-name').textContent = state.region.name;
+  document.title = `WindSector ${state.region.name}`;
+  // The "vécu" reference uses the Météo-France hourly archive: France only.
+  $('ref-station').parentElement!.style.display = state.region.meteofrance ? '' : 'none';
+}
+
+async function switchRegion(r: Region) {
+  state.region = r;
+  localStorage.setItem('ws-region', r.id);
+  const url = new URL(location.href);
+  url.searchParams.set('region', r.id);
+  history.replaceState(null, '', url);
+  if (!r.models.includes(state.model)) state.model = r.models[0];
+  fillModels();
+  state.grid = regionalGrid(r);
+  state.fc = null;
+  state.result = null;
+  $('analysis').replaceChildren();
+  fillZones();
+  state.zone = zonesOf(r)[0];
+  zoneSel.value = state.zone.id;
+  state.zoneGrid = zoneGrid(state.zone);
+  applyRegionLabels();
+  await wm.whenReady();
+  wm.setRegion(r);
+  popup?.remove();
+  state.stations = [];
+  wm.setStations([]);
+  loadSar();
+  loadStations();
+  await loadForecast();
+}
+
 modelSel.onchange = () => {
   state.model = modelSel.value;
   loadForecast();
@@ -50,6 +110,7 @@ const LAYERS: Record<string, string[]> = {
   field: ['field'],
   arrows: ['fc-arrows'],
   hillshade: ['hillshade'],
+  sar: ['sar'],
 };
 document.querySelectorAll<HTMLInputElement>('[data-layer]').forEach((cb) => {
   cb.onchange = () => wm.setLayerVisible(LAYERS[cb.dataset.layer!], cb.checked);
@@ -72,12 +133,18 @@ document.querySelectorAll<HTMLInputElement>('[data-layer]').forEach((cb) => {
 // ---------------------------------------------------------------- stations
 async function loadStations() {
   const status: string[] = [];
-  const [mf, owm, metar] = await Promise.allSettled([loadMeteoFrance(), loadOpenWindMap(), loadMetar()]);
+  const region = state.region;
+  const [mf, owm, metar] = await Promise.allSettled([
+    region.meteofrance ? loadMeteoFrance() : Promise.resolve(null),
+    loadOpenWindMap(region),
+    loadMetar(region),
+  ]);
+  if (region !== state.region) return; // region changed while loading
   const list: Station[] = [];
-  if (mf.status === 'fulfilled') {
+  if (mf.status === 'fulfilled' && mf.value) {
     list.push(...mf.value.stations);
     status.push(`Météo-France : ${mf.value.stations.length} (maj ${fmtTime(new Date(mf.value.generated))})`);
-  } else status.push('Météo-France : indisponible');
+  } else if (region.meteofrance) status.push('Météo-France : indisponible');
   if (owm.status === 'fulfilled') { list.push(...owm.value); status.push(`OpenWindMap : ${owm.value.length} balises`); }
   else status.push('OpenWindMap : indisponible');
   if (metar.status === 'fulfilled') { list.push(...metar.value); status.push(`METAR : ${metar.value.length}`); }
@@ -126,7 +193,8 @@ function renderStationList() {
 function forecastAt(lon: number, lat: number): Pt[] {
   const fc = state.fc, g = state.grid;
   if (!fc) return [];
-  const fx = (lon - FIELD_BBOX.west) / FIELD_BBOX.step, fy = (lat - FIELD_BBOX.south) / FIELD_BBOX.step;
+  const F = state.region.field;
+  const fx = (lon - F.west) / F.step, fy = (lat - F.south) / F.step;
   if (fx < 0 || fy < 0 || fx > g.nx! - 1 || fy > g.ny! - 1) return [];
   return fc.times.map((t, k) => {
     const sp = fc.speed.map((s) => s[k]);
@@ -183,9 +251,12 @@ wm.onMapClick = (ll) => {
 const slider = $<HTMLInputElement>('time');
 async function loadForecast() {
   const model = MODELS.find((m) => m.id === state.model)!;
+  const region = state.region;
   $('time-label').textContent = `Chargement ${model.name}…`;
   try {
-    state.fc = await fetchForecast(state.grid, model.id, model.days);
+    const fc = await fetchForecast(state.grid, model.id, model.days);
+    if (region !== state.region) return;
+    state.fc = fc;
   } catch (e) {
     toast(`Prévision ${model.name} indisponible : ${(e as Error).message}`, 8000);
     state.fc = null;
@@ -252,9 +323,12 @@ $('play').onclick = () => {
 
 // ---------------------------------------------------------------- zone
 const zoneSel = $<HTMLSelectElement>('zone');
-for (const z of ZONES) zoneSel.append(el('option', { value: z.id }, z.name));
+function fillZones() {
+  zoneSel.replaceChildren(...zonesOf(state.region).map((z) => el('option', { value: z.id }, z.name)));
+}
+fillZones();
 zoneSel.onchange = async () => {
-  state.zone = ZONES.find((z) => z.id === zoneSel.value)!;
+  state.zone = zonesOf(state.region).find((z) => z.id === zoneSel.value)!;
   state.zoneGrid = zoneGrid(state.zone);
   state.result = null;
   $('analysis').replaceChildren();
@@ -296,12 +370,53 @@ function renderZoneNow() {
   const pts: Pt[] = zf.times.map((t, k) => ({ t, v: zf.speed[c][k], g: zf.gust[c][k], d: zf.dir[c][k] }));
   box.replaceChildren(
     el('div', { class: 'kpis' },
-      kpi('Prévu', `${fmt(sig.meanSpeed)} kt`, `${compass(sig.meanDir)} ${fmt(sig.meanDir)}° · ${windName(sig.meanDir, sig.meanSpeed)}`),
+      kpi('Prévu', `${fmt(sig.meanSpeed)} kt`, `${compass(sig.meanDir)} ${fmt(sig.meanDir)}° · ${windName(sig.meanDir, sig.meanSpeed, state.region.windNames)}`),
       kpi('Bascule prévue', `${sig.shift > 0 ? '+' : ''}${fmt(sig.shift)}°`, sig.shift > 3 ? 'à droite (adonne)' : sig.shift < -3 ? 'à gauche' : 'stable'),
       kpi('Écart de pression', `${sig.pressure > 0 ? '+' : ''}${fmt(sig.pressure, 1)} kt`, sig.pressure > 0.5 ? 'plus à droite' : sig.pressure < -0.5 ? 'plus à gauche' : 'homogène'),
     ),
     windChart([], pts, { width: 320, height: 130, now: zf.times[state.ti] }),
+    sarNote(sig.meanDir, sig.meanSpeed),
   );
+  showSar(sig.meanDir, sig.meanSpeed);
+}
+
+// ---------------------------------------------------------------- Sentinel-1 radar climatology
+async function loadSar() {
+  const region = state.region;
+  state.sar = [];
+  const maps = await Promise.allSettled(
+    (region.sar ?? []).map(async (s) => ({ ...(await (await fetch(`${import.meta.env.BASE_URL}data/sar/${s.file}.json`)).json()), label: s.label }) as SarMap),
+  );
+  if (region !== state.region) return;
+  state.sar = maps.filter((m): m is PromiseFulfilledResult<SarMap> => m.status === 'fulfilled').map((m) => m.value);
+  renderZoneNow();
+}
+
+const sectorOf = (dir: number) => SECTORS8[Math.floor((((dir + 22.5) % 360) + 360) % 360 / 45)];
+
+function showSar(dir: number, speed: number) {
+  if (!state.sar.length || speed < 6) return wm.setSar(null); // maps built for ERA5 ≥ 4 m/s ≈ 8 kt
+  const sec = sectorOf(dir);
+  const cells: { lon: number; lat: number; ratio: number; step: number }[] = [];
+  for (const m of state.sar) {
+    const s = m.sectors[sec];
+    if (!s) continue;
+    s.ratio.forEach((row, j) => row.forEach((r, i) => {
+      if (r != null && Number.isFinite(r)) cells.push({ lon: m.lon[i], lat: m.lat[j], ratio: r, step: m.step });
+    }));
+  }
+  wm.setSar(cells);
+}
+
+function sarNote(dir: number, speed: number): HTMLElement | string {
+  if (!state.sar.length) return '';
+  const sec = sectorOf(dir);
+  const parts = state.sar.map((m) => (m.sectors[sec] ? `${m.label} : ${m.sectors[sec].n} images` : null)).filter(Boolean);
+  if (speed < 6) return el('p', { class: 'small muted' }, 'Climatologie radar Sentinel-1 : non affichée sous 6 kt (le radar ne voit plus la rugosité).');
+  if (!parts.length) return el('p', { class: 'small muted' }, `Climatologie radar : pas assez d’images par vent de ${SECTOR_FR[sec]}.`);
+  return el('p', { class: 'small muted' },
+    el('strong', {}, `Radar Sentinel-1, vent de ${SECTOR_FR[sec]} : `),
+    `rouge = plus de vent que la médiane du plan d’eau, bleu = moins (${parts.join(' · ')}, 2015–2021). Moyenne climatologique : la situation du jour peut différer.`);
 }
 
 const kpi = (label: string, value: string, sub: string) =>
@@ -339,7 +454,7 @@ async function runAnalysis() {
   try {
     let hist = state.hist.get(state.zone.id);
     if (!hist) {
-      hist = await fetchHistory(state.zoneGrid, state.zone.id, (m) => (prog.textContent = m));
+      hist = await fetchHistory(state.zoneGrid, state.zone.id, state.region.historyModels, (m) => (prog.textContent = m));
       state.hist.set(state.zone.id, hist);
     }
     prog.textContent = 'Recherche des analogues…';
@@ -465,6 +580,8 @@ async function renderAnalysis(r: AnalogResult, hist: WindSeries) {
 }
 
 // ---------------------------------------------------------------- boot
+applyRegionLabels();
+loadSar();
 loadStations();
 loadForecast();
 setInterval(loadStations, 5 * 60e3);

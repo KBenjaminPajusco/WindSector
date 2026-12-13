@@ -1,4 +1,4 @@
-# WindSector — Marseille
+# WindSector — Marseille & Naples
 
 Carte 2D/3D du vent sur les plans d'eau marseillais : la carte est au centre, avec à gauche les
 anémomètres publics et à droite l'analyse statistique des situations similaires (scénarios
@@ -28,6 +28,16 @@ gauche / droite).
 **GRIB maille fine historique** : l'archive utilisée par défaut est l'archive horaire Open-Meteo des
 sorties GRIB AROME HD (0,01°) / AROME (0,025°). Pour constituer sa propre archive à partir de GRIB
 bruts (API Météo-France, meteo.data.gouv.fr…), utiliser `pipeline/grib_to_analogdb.py` (cfgrib).
+
+## Région Naples
+
+Sélecteur **Région** en haut (ou `?region=naples`). Zones : zone de course de la Coupe de l'America
+(Castel dell'Ovo → Posillipo), golfe de Naples au large, golfe de Pozzuoli (Bagnoli / Nisida).
+Prévisions AROME HD (le domaine AROME couvre Naples), ICON-2I (ItaliaMeteo, 2 km), ICON-EU, ECMWF, GFS ;
+METAR Napoli-Capodichino ; archive d'analogues AROME (repli ICON-EU). Couche **Climatologie radar
+Sentinel-1** : pour le secteur du vent prévu, carte du vent local / médiane du plan d'eau mesurée par le
+radar (2015–2021, 440 m sur la zone de course, 1 km sur le golfe) — `public/data/sar/`, produite par
+`pipeline/sar_wind/export_web.py`. Pas de stations Météo-France ni de « vécu » mesuré à Naples.
 
 ## Étude satellite — golfe de Naples
 

@@ -1,5 +1,5 @@
 // Gridded wind forecasts from Open-Meteo (decoded from the Météo-France / DWD / ECMWF / NOAA GRIB runs).
-import { FIELD_BBOX, HISTORY_MODELS, HISTORY_START, Zone } from './config';
+import { HISTORY_START, Region, Zone } from './config';
 import { cacheGet, cacheSet, fetchJSON, offset } from './util';
 
 export interface Grid {
@@ -23,8 +23,8 @@ const API = 'https://api.open-meteo.com/v1/forecast';
 const HIST_API = 'https://historical-forecast-api.open-meteo.com/v1/forecast';
 const CHUNK = 100;
 
-export function regionalGrid(): Grid {
-  const { west, east, south, north, step } = FIELD_BBOX;
+export function regionalGrid(r: Region): Grid {
+  const { west, east, south, north, step } = r.field;
   const lats: number[] = [], lons: number[] = [];
   const nx = Math.round((east - west) / step) + 1;
   const ny = Math.round((north - south) / step) + 1;
@@ -106,6 +106,7 @@ const mostlyNull = (s: WindSeries) => {
 export async function fetchHistory(
   grid: Grid,
   zoneId: string,
+  models: string[],
   onProgress?: (msg: string) => void,
 ): Promise<WindSeries> {
   const end = new Date(Date.now() - 2 * 86400e3).toISOString().slice(0, 10);
@@ -127,12 +128,12 @@ export async function fetchHistory(
 
   const startY = +HISTORY_START.slice(0, 4);
   const endY = +end.slice(0, 4);
-  for (const model of HISTORY_MODELS) {
+  for (const model of models) {
     const parts: WindSeries[] = [];
     for (let y = startY; y <= endY; y++) {
       const s = y === startY ? HISTORY_START : `${y}-01-01`;
       const e = y === endY ? end : `${y}-12-31`;
-      onProgress?.(`Archive ${model.replace('meteofrance_', '').toUpperCase()} ${y}…`);
+      onProgress?.(`Archive ${model.replace('meteofrance_', '').replace(/_/g, ' ').toUpperCase()} ${y}…`);
       parts.push(await query(HIST_API, grid, model, `&start_date=${s}&end_date=${e}`, 'wind_speed_10m,wind_direction_10m'));
     }
     const data: WindSeries = {

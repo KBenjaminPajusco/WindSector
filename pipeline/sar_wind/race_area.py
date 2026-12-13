@@ -132,6 +132,9 @@ def main():
                                         iqr=float(np.subtract(*np.nanpercentile(allr[:, m], [75, 25]))))
     out["shore_distance_profile"] = prof
     json.dump(out, open(os.path.join(args.out, "race_metrics.json"), "w"), indent=1)
+    json.dump(dict(lon=glon.round(4).tolist(), lat=glat.round(4).tolist(), step=step,
+                   maps={k: dict(n=v["n"], ratio=v["ratio"]) for k, v in sect.items()}),
+              open(os.path.join(args.out, "race_maps.json"), "w"))
 
     # figures
     land = None

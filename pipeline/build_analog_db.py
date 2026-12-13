@@ -24,6 +24,8 @@ from zones import ZONES, zone_grid
 
 API = "https://historical-forecast-api.open-meteo.com/v1/forecast"
 MODELS = ["meteofrance_arome_france_hd", "meteofrance_arome_france"]
+# Extra fallbacks per region (same order as historyModels in src/config.ts).
+REGION_FALLBACK = {"naples": ["icon_eu"]}
 OUT = os.path.join(os.path.dirname(__file__), "..", "public", "data", "analogs")
 
 
@@ -61,7 +63,7 @@ def main():
         if wanted and z["id"] not in wanted:
             continue
         lats, lons = zone_grid(z)
-        for model in MODELS:
+        for model in MODELS + REGION_FALLBACK.get(z.get("region", ""), []):
             times, speed, dirs = [], [[] for _ in lats], [[] for _ in lats]
             y0, y1 = int(args.start[:4]), int(end[:4])
             for y in range(y0, y1 + 1):

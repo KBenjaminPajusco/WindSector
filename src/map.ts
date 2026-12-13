@@ -5,7 +5,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 
 // MapLibre 6 loads its worker from a separate module; let Vite emit it and give its URL.
 maplibregl.setWorkerUrl(workerUrl);
-import { FIELD_BBOX, MARSEILLE } from './config';
+import type { Region } from './config';
 import type { Grid, WindSeries } from './forecast';
 import { sampleField } from './forecast';
 import type { Station } from './sources/stations';
@@ -23,13 +23,16 @@ export class WindMap {
   onStationClick?: (s: Station) => void;
   onMapClick?: (lngLat: maplibregl.LngLat) => void;
   private stationsByKey = new Map<string, Station>();
+  private region: Region;
+  private redrawOnIdle = false;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, region: Region) {
+    this.region = region;
     this.map = new maplibregl.Map({
       container,
       style: STYLE,
-      center: [MARSEILLE.lon, MARSEILLE.lat],
-      zoom: 10.3,
+      center: [region.center.lon, region.center.lat],
+      zoom: region.zoom,
       pitch: 50,
       bearing: -10,
       maxPitch: 80,
@@ -44,6 +47,13 @@ export class WindMap {
     this.map.on('moveend', () => {
       clearTimeout(t);
       t = window.setTimeout(() => this.redrawField(), 250);
+      this.redrawOnIdle = true;
+    });
+    // The water polygons used to clip the field are only known once the tiles of the new view are loaded.
+    this.map.on('idle', () => {
+      if (!this.redrawOnIdle) return;
+      this.redrawOnIdle = false;
+      this.redrawField();
     });
   }
 
@@ -64,13 +74,24 @@ export class WindMap {
     m.addImage('wind-arrow', arrowImage(), { sdf: true, pixelRatio: 2 });
 
     // Forecast field over the water (image clipped by the basemap water polygons).
-    const { west, east, south, north } = FIELD_BBOX;
+    const { west, east, south, north } = this.region.field;
     m.addSource('field', {
       type: 'image',
       url: blankPNG(),
       coordinates: [[west, north], [east, north], [east, south], [west, south]],
     });
     m.addLayer({ id: 'field', type: 'raster', source: 'field', paint: { 'raster-opacity': 0.72, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } }, firstSymbol);
+
+    // Sentinel-1 radar climatology: local wind / water-body median for the current wind sector.
+    m.addSource('sar', { type: 'geojson', data: empty() });
+    m.addLayer({
+      id: 'sar', type: 'fill', source: 'sar',
+      paint: {
+        'fill-color': ['interpolate', ['linear'], ['get', 'pct'], -15, '#2c64c9', -5, '#a9c3ee', 0, 'rgba(255,255,255,0.15)', 5, '#f2b09f', 15, '#d2301c'],
+        'fill-opacity': 0.62,
+        'fill-outline-color': 'rgba(255,255,255,0.25)',
+      },
+    }, firstSymbol);
 
     m.addSource('fc-arrows', { type: 'geojson', data: empty() });
     m.addLayer({
@@ -206,7 +227,7 @@ export class WindMap {
     const src = this.map.getSource('field') as ImageSource | undefined;
     if (!src) return;
     const lf = this.lastField;
-    const { west, east, south, north } = FIELD_BBOX;
+    const { west, east, south, north } = this.region.field;
     const W = 480;
     const my = (lat: number) => Math.log(Math.tan(Math.PI / 4 + deg2rad(lat) / 2));
     const yN = my(north), yS = my(south);
@@ -249,7 +270,7 @@ export class WindMap {
     const { fc, grid, ti } = lf;
     const vals = fc.speed.map((s) => s[ti]);
     const img = ctx.createImageData(W, H);
-    const step = FIELD_BBOX.step;
+    const step = this.region.field.step;
     for (let y = 0; y < H; y++) {
       const yy = yN - ((y + 0.5) / H) * (yN - yS);
       const lat = (2 * Math.atan(Math.exp(yy)) - Math.PI / 2) * (180 / Math.PI);
@@ -297,6 +318,33 @@ export class WindMap {
       return { type: 'Feature', geometry: { type: 'Point', coordinates: [grid.lons[p], la] }, properties: props };
     });
     ps.setData({ type: 'FeatureCollection', features } as any);
+  }
+
+  /** Switch to another sailing region: move the field image and fly there. */
+  setRegion(r: Region) {
+    this.region = r;
+    const { west, east, south, north } = r.field;
+    (this.map.getSource('field') as ImageSource | undefined)?.setCoordinates([[west, north], [east, north], [east, south], [west, south]]);
+    this.lastField = null;
+    this.redrawField();
+    this.redrawOnIdle = true;
+    this.setSar(null);
+    this.map.flyTo({ center: [r.center.lon, r.center.lat], zoom: r.zoom, duration: 1500 });
+  }
+
+  /** Radar climatology cells (centre lon/lat, cell size °, ratio to the median). null clears the layer. */
+  setSar(cells: { lon: number; lat: number; ratio: number; step: number }[] | null) {
+    const src = this.map.getSource('sar') as GeoJSONSource | undefined;
+    if (!src) return;
+    const features = (cells ?? []).map((c) => {
+      const h = c.step / 2;
+      return {
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: [[[c.lon - h, c.lat - h], [c.lon + h, c.lat - h], [c.lon + h, c.lat + h], [c.lon - h, c.lat + h], [c.lon - h, c.lat - h]]] },
+        properties: { pct: (c.ratio - 1) * 100 },
+      };
+    });
+    src.setData({ type: 'FeatureCollection', features } as any);
   }
 
   flyToZone(lon: number, lat: number) {

@@ -1,6 +1,6 @@
 // Public anemometers: Météo-France (static JSON built by the pipeline), OpenWindMap/Pioupiou (live API),
 // METAR airports (live via Iowa Environmental Mesonet, CORS enabled).
-import { METAR_STATIONS, STATION_BBOX } from '../config';
+import type { Region } from '../config';
 import { fetchJSON, KMH_TO_KT, MS_TO_KT } from '../util';
 
 export type Source = 'meteofrance' | 'openwindmap' | 'metar';
@@ -66,9 +66,9 @@ export function loadMFHistory(id: string): Promise<MFHistory> {
   return mfHist.get(id)!;
 }
 
-export async function loadOpenWindMap(): Promise<Station[]> {
+export async function loadOpenWindMap(region: Region): Promise<Station[]> {
   const j = await fetchJSON<any>('https://api.pioupiou.fr/v1/live-with-meta/all');
-  const b = STATION_BBOX;
+  const b = region.stationBox;
   return j.data
     .filter((s: any) => {
       const l = s.location;
@@ -95,10 +95,10 @@ export async function loadOpenWindMap(): Promise<Station[]> {
     }));
 }
 
-export async function loadMetar(): Promise<Station[]> {
+export async function loadMetar(region: Region): Promise<Station[]> {
   const out = await Promise.allSettled(
-    METAR_STATIONS.map(async (m): Promise<Station> => {
-      const j = await fetchJSON<any>(`https://mesonet.agron.iastate.edu/json/current.py?station=${m.id}&network=FR__ASOS`, undefined, 0);
+    region.metar.map(async (m): Promise<Station> => {
+      const j = await fetchJSON<any>(`https://mesonet.agron.iastate.edu/json/current.py?station=${m.id}&network=${m.network}`, undefined, 0);
       const o = j.last_ob || {};
       return {
         key: `metar:${m.id}`,

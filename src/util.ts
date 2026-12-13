@@ -43,9 +43,19 @@ export function quantile(a: number[], q: number): number {
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
 export const compass = (d: number) => COMPASS[Math.round(((d % 360) + 360) % 360 / 22.5) % 16];
 
-/** Local names of the winds in Provence (approximate sectors). */
-export function windName(d: number, kt: number): string {
+/** Local names of the winds (approximate sectors): Provence by default, or the Gulf of Naples. */
+export function windName(d: number, kt: number, region: 'provence' | 'naples' = 'provence'): string {
   if (kt < 4) return 'Pétole';
+  if (region === 'naples') {
+    if (d >= 337.5 || d < 22.5) return 'Tramontana';
+    if (d < 67.5) return 'Grecale';
+    if (d < 112.5) return 'Levante';
+    if (d < 157.5) return 'Scirocco';
+    if (d < 202.5) return 'Ostro';
+    if (d < 247.5) return 'Libeccio / brise de mer';
+    if (d < 292.5) return 'Ponente';
+    return 'Maestrale';
+  }
   if (d >= 290 || d < 20) return d >= 300 && d <= 350 ? 'Mistral' : 'Tramontane / Mistral';
   if (d >= 20 && d < 70) return 'Grégal';
   if (d >= 70 && d < 115) return 'Levant';

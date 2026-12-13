@@ -1,6 +1,7 @@
 [
   {
     "id": "rade-sud",
+    "region": "marseille",
     "name": "Rade Sud — Prado / Pointe Rouge",
     "lat": 43.252,
     "lon": 5.352,
@@ -9,6 +10,7 @@
   },
   {
     "id": "rade-nord",
+    "region": "marseille",
     "name": "Rade Nord — Estaque",
     "lat": 43.335,
     "lon": 5.3,
@@ -17,6 +19,7 @@
   },
   {
     "id": "frioul",
+    "region": "marseille",
     "name": "Frioul / Planier",
     "lat": 43.262,
     "lon": 5.268,
@@ -25,6 +28,7 @@
   },
   {
     "id": "cote-bleue",
+    "region": "marseille",
     "name": "Côte Bleue — Carry / Sausset",
     "lat": 43.318,
     "lon": 5.14,
@@ -33,6 +37,7 @@
   },
   {
     "id": "cassis",
+    "region": "marseille",
     "name": "Calanques — Cassis",
     "lat": 43.2,
     "lon": 5.515,
@@ -41,6 +46,7 @@
   },
   {
     "id": "la-ciotat",
+    "region": "marseille",
     "name": "Baie de La Ciotat",
     "lat": 43.163,
     "lon": 5.62,
@@ -49,6 +55,7 @@
   },
   {
     "id": "berre",
+    "region": "marseille",
     "name": "Étang de Berre",
     "lat": 43.47,
     "lon": 5.14,
@@ -57,10 +64,38 @@
   },
   {
     "id": "fos",
+    "region": "marseille",
     "name": "Golfe de Fos",
     "lat": 43.385,
     "lon": 4.94,
     "halfKm": 3.0,
     "note": "Plat, exposé au Mistral et aux brises de mer."
+  },
+  {
+    "id": "naples-coupe",
+    "region": "naples",
+    "name": "Naples — zone de course Coupe de l’America",
+    "lat": 40.816,
+    "lon": 14.24,
+    "halfKm": 1.3,
+    "note": "Entre Castel dell’Ovo et Posillipo. Radar Sentinel-1 : dévente de 10–15 % sous Posillipo par vent d’O/NO, côté large plus fort par S/SO."
+  },
+  {
+    "id": "naples-golfe",
+    "region": "naples",
+    "name": "Golfe de Naples — large",
+    "lat": 40.72,
+    "lon": 14.2,
+    "halfKm": 5.0,
+    "note": "Plan d’eau ouvert entre Procida, Capri et Sorrente. Par NE, vent faible sous Naples et accélération vers Castellammare."
+  },
+  {
+    "id": "naples-pozzuoli",
+    "region": "naples",
+    "name": "Golfe de Pozzuoli — Bagnoli / Nisida",
+    "lat": 40.79,
+    "lon": 14.125,
+    "halfKm": 1.7,
+    "note": "Bases des équipes à Bagnoli. Abri du cap Misène et de Posillipo selon le secteur."
   }
 ]
