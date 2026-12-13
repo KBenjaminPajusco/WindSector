@@ -77,7 +77,10 @@ def fetch(url, tries=4):
     for k in range(tries):
         try:
             with urllib.request.urlopen(url, timeout=120) as r:
-                return r.read()
+                data = r.read()
+            if b"<Error>" in data[:200]:
+                raise RuntimeError(data[:200].decode(errors="replace"))
+            return data
         except Exception:  # noqa: BLE001
             if k == tries - 1:
                 raise
@@ -180,6 +183,22 @@ def streak_orientation(logs, sea, jac):
 
 # ---------------------------------------------------------------- one scene
 def process(item, mask, outdir):
+    """Wrapper: retries with a fresh SAS token (they expire after ~1 h) and returns errors as text."""
+    import planetary_computer as pc
+    for attempt in range(3):
+        try:
+            return _process(item, mask, outdir)
+        except Exception as e:  # noqa: BLE001
+            err = f"{type(e).__name__}: {str(e)[:150]}"
+            try:
+                pc.sas.TOKEN_CACHE.clear()  # force a new token
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(10 * (attempt + 1))
+    return item["id"], "error:" + err
+
+
+def _process(item, mask, outdir):
     import planetary_computer as pc
     import rasterio
     from rasterio.transform import GCPTransformer
@@ -337,6 +356,9 @@ def main():
             except Exception as e:  # noqa: BLE001
                 sid, st = futs[f], "error"
                 print(futs[f], "".join(traceback.format_exception_only(e)).strip(), file=sys.stderr, flush=True)
+            if st.startswith("error:"):
+                print(sid, st, file=sys.stderr, flush=True)
+                st = "error"
             stats[st.split("(")[0]] = stats.get(st.split("(")[0], 0) + 1
             if n % 25 == 0 or n == len(todo):
                 print(f"{n}/{len(todo)} {stats}", flush=True)

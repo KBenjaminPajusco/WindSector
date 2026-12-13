@@ -1,0 +1,107 @@
+{
+ "n_images": 403,
+ "min_era5_ws": 4.0,
+ "cell_m": 444,
+ "cells_valid": 94,
+ "cells_masked_contaminated": 22,
+ "spread_p90_p10_kt": {
+  "median": 3.2807377973156533,
+  "q25": 2.4684050986120485,
+  "q75": 4.667512392808671
+ },
+ "spread_p90_p10_pct": {
+  "median": 29.879684278812135
+ },
+ "cross_gradient_kt_per_km": {
+  "median_abs": 0.4457163139906563,
+  "q75_abs": 0.787608402842416
+ },
+ "sectors": {
+  "N": {
+   "n": 32,
+   "mean_ws_kt": 12.167390763930953,
+   "median_pattern_corr": 0.3122072038684285,
+   "median_anomaly_corr": 0.028675320630332214,
+   "share_right_stronger": 0.71875,
+   "mean_grad_right_kt_km": 0.2610428815280653
+  },
+  "NE": {
+   "n": 104,
+   "mean_ws_kt": 12.790277180416188,
+   "median_pattern_corr": 0.34690941715590795,
+   "median_anomaly_corr": 0.3408027372873832,
+   "share_right_stronger": 0.5673076923076923,
+   "mean_grad_right_kt_km": 0.2251052250745718
+  },
+  "E": {
+   "n": 37,
+   "mean_ws_kt": 10.911010233561,
+   "median_pattern_corr": 0.2619010175521989,
+   "median_anomaly_corr": 0.16569728648037885,
+   "share_right_stronger": 0.5675675675675675,
+   "mean_grad_right_kt_km": 0.29961380596121356
+  },
+  "SE": {
+   "n": 42,
+   "mean_ws_kt": 13.217738638710035,
+   "median_pattern_corr": 0.2427678924151727,
+   "median_anomaly_corr": 0.07980157763377796,
+   "share_right_stronger": 0.40476190476190477,
+   "mean_grad_right_kt_km": -0.015772354822526723
+  },
+  "S": {
+   "n": 19,
+   "mean_ws_kt": 15.149780064027793,
+   "median_pattern_corr": 0.44156722761037764,
+   "median_anomaly_corr": 0.3100459499105022,
+   "share_right_stronger": 0.2631578947368421,
+   "mean_grad_right_kt_km": -0.3960601641354771
+  },
+  "SW": {
+   "n": 38,
+   "mean_ws_kt": 14.844329598855202,
+   "median_pattern_corr": 0.4896577868790491,
+   "median_anomaly_corr": 0.1925865360925324,
+   "share_right_stronger": 0.2631578947368421,
+   "mean_grad_right_kt_km": -0.588994246858236
+  },
+  "W": {
+   "n": 77,
+   "mean_ws_kt": 12.076658359955152,
+   "median_pattern_corr": 0.4652198881302422,
+   "median_anomaly_corr": 0.30108059631987383,
+   "share_right_stronger": 0.4675324675324675,
+   "mean_grad_right_kt_km": -0.2620958107604971
+  },
+  "NW": {
+   "n": 54,
+   "mean_ws_kt": 11.100219550279382,
+   "median_pattern_corr": 0.32239793305411046,
+   "median_anomaly_corr": 0.3266424915854026,
+   "share_right_stronger": 0.6111111111111112,
+   "mean_grad_right_kt_km": 0.2606292849597278
+  }
+ },
+ "shore_distance_profile": {
+  "0.6-1.0km": {
+   "cells": 29,
+   "median_ratio": 1.0156703108579688,
+   "iqr": 0.355081445939458
+  },
+  "1.0-1.5km": {
+   "cells": 13,
+   "median_ratio": 0.9884916795129522,
+   "iqr": 0.20084052787918882
+  },
+  "1.5-2.5km": {
+   "cells": 38,
+   "median_ratio": 0.9931937146761666,
+   "iqr": 0.14590597678680717
+  },
+  "2.5-9km": {
+   "cells": 36,
+   "median_ratio": 1.0032131523491779,
+   "iqr": 0.12784790361141662
+  }
+ }
+}

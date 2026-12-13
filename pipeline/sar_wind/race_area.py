@@ -64,22 +64,31 @@ def main():
         U = cmod5n.invert_fast(g, inc_map, np.full(g.shape, phi))
         if np.isfinite(U).sum() < 30:
             continue
+        recs.append(dict(id=s["id"], time=s["time"], orbit=s["orbit_state"], ws=e["ws"], wdir=e["wdir"],
+                         sector=SECTORS[int(((e["wdir"] + 22.5) % 360) // 45)], U=U))
+
+    # cells persistently anomalous whatever the wind direction = land / quay / moored-boat contamination
+    allr = np.stack([r["U"] / np.nanmedian(r["U"]) for r in recs])
+    clim = np.nanmedian(allr, axis=0)
+    iqr = np.subtract(*np.nanpercentile(allr, [75, 25], axis=0))
+    bad = ~np.isfinite(clim) | (np.abs(clim - 1) > 0.08) | (iqr > 0.3)
+    kx = 111.32 * np.cos(np.radians(40.815))
+    X, Y = (GLON - GLON.mean()) * kx, (GLAT - GLAT.mean()) * 110.57  # km east / north
+    for r in recs:
+        U = np.where(bad, np.nan, r["U"])
         med = np.nanmedian(U)
-        # cross-course gradient: regress U on the coordinate perpendicular to the wind (right = +90° facing wind)
-        kx = 111.32 * np.cos(np.radians(40.815))
-        X, Y = (GLON - GLON.mean()) * kx, (GLAT - GLAT.mean()) * 110.57  # km east / north
-        wd = np.radians(e["wdir"])
-        right = X * np.cos(wd) - Y * np.sin(wd)  # unit vector to the right of a sailor facing the wind
-        along = X * np.sin(wd) + Y * np.cos(wd)  # towards the wind (upwind)
+        wd = np.radians(r["wdir"])
+        right = X * np.cos(wd) - Y * np.sin(wd)  # to the right of a sailor facing the wind
+        along = X * np.sin(wd) + Y * np.cos(wd)  # upwind
         m = np.isfinite(U)
         A = np.c_[np.ones(m.sum()), right[m], along[m]]
         c, *_ = np.linalg.lstsq(A, U[m], rcond=None)
-        recs.append(dict(id=s["id"], time=s["time"], orbit=s["orbit_state"], ws=e["ws"], wdir=e["wdir"],
-                         sector=SECTORS[int(((e["wdir"] + 22.5) % 360) // 45)], med=med,
-                         p10=np.nanpercentile(U, 10), p90=np.nanpercentile(U, 90),
-                         grad_right=c[1], grad_up=c[2], ratio=U / med))
+        r.update(med=med, p10=np.nanpercentile(U, 10), p90=np.nanpercentile(U, 90), grad_right=c[1], grad_up=c[2],
+                 ratio=U / med)
+    clim_clean = np.nanmedian(np.stack([r["ratio"] for r in recs]), axis=0)
 
-    out = {"n_images": len(recs), "min_era5_ws": args.min_ws, "cell_m": round(step * 111000)}
+    out = {"n_images": len(recs), "min_era5_ws": args.min_ws, "cell_m": round(step * 111000),
+           "cells_valid": int((~bad).sum()), "cells_masked_contaminated": int((bad & np.isfinite(clim)).sum())}
     spread_kt = np.array([(r["p90"] - r["p10"]) * MS2KT for r in recs])
     spread_pct = np.array([(r["p90"] - r["p10"]) / r["med"] * 100 for r in recs])
     gr = np.array([r["grad_right"] * MS2KT for r in recs])
@@ -95,24 +104,26 @@ def main():
         if len(R) < 6:
             continue
         stack = np.stack([r["ratio"] for r in R])
-        cors, sign_ok = [], []
+        cors, cors_anom = [], []
         for k in range(len(R)):
             loo = np.nanmean(np.delete(stack, k, axis=0), axis=0)
             m = np.isfinite(loo) & np.isfinite(stack[k])
             if m.sum() > 20:
                 cors.append(np.corrcoef(loo[m], stack[k][m])[0, 1])
+                cors_anom.append(np.corrcoef(loo[m] - clim_clean[m], stack[k][m] - clim_clean[m])[0, 1])
         gsec = np.array([r["grad_right"] * MS2KT for r in R])
         sect[s] = dict(n=len(R), mean_ws_kt=float(np.mean([r["ws"] for r in R]) * MS2KT),
                        median_pattern_corr=float(np.nanmedian(cors)) if cors else None,
+                       median_anomaly_corr=float(np.nanmedian(cors_anom)) if cors_anom else None,
                        share_right_stronger=float(np.mean(gsec > 0)),
                        mean_grad_right_kt_km=float(np.mean(gsec)),
                        ratio=np.nanmedian(stack, axis=0).round(3).tolist())
     out["sectors"] = {k: {kk: vv for kk, vv in v.items() if kk != "ratio"} for k, v in sect.items()}
     # distance to shore effect: ratio as a function of the distance to the nearest masked (land/buffer) cell
-    valid = np.isfinite(np.nanmedian(np.stack([r["ratio"] for r in recs]), axis=0))
+    valid = np.isfinite(clim)
     from scipy import ndimage as ndi
-    dist_km = ndi.distance_transform_edt(valid) * step * 100  # ≈ km (step·~100 km/°)
-    allr = np.stack([r["ratio"] for r in recs])
+    # distance to the masked land/buffer (box edges are padded as water so they do not count)
+    dist_km = ndi.distance_transform_edt(np.pad(valid, 1, constant_values=True))[1:-1, 1:-1] * step * 100 + 0.4
     prof = {}
     for d0, d1 in ((0, 0.6), (0.6, 1.0), (1.0, 1.5), (1.5, 2.5), (2.5, 9)):
         m = valid & (dist_km > d0) & (dist_km <= d1)
@@ -150,7 +161,7 @@ def main():
         ax.annotate("", xy=(box[0] + 0.012 - 0.008 * np.sin(wd), box[3] - 0.004 - 0.006 * np.cos(wd)),
                     xytext=(box[0] + 0.012, box[3] - 0.004), arrowprops=dict(arrowstyle="->", lw=1.5))
         v = sect[s]
-        ax.set_title(f"Vent de {s} · n={v['n']} · r={v['median_pattern_corr']:.2f}", fontsize=9)
+        ax.set_title(f"Vent de {s} · n={v['n']} · r={v['median_anomaly_corr']:.2f}", fontsize=9)
         ax.tick_params(labelsize=7)
     if im is not None:
         fig.colorbar(im, ax=axs, shrink=0.7, label="vent local / médiane du plan d'eau")

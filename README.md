@@ -29,6 +29,11 @@ gauche / droite).
 sorties GRIB AROME HD (0,01°) / AROME (0,025°). Pour constituer sa propre archive à partir de GRIB
 bruts (API Météo-France, meteo.data.gouv.fr…), utiliser `pipeline/grib_to_analogdb.py` (cfgrib).
 
+## Étude satellite — golfe de Naples
+
+`pipeline/sar_wind/` : corrélation images radar Sentinel-1 × vent historique (ERA5, METAR) sur le golfe de
+Naples et la zone de course de la Coupe de l'America. Résultats et méthode : [`docs/sar_naples/`](docs/sar_naples/README.md).
+
 ## Développement
 
 ```bash

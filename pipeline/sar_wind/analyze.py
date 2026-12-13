@@ -294,7 +294,7 @@ def main():
                 for poly in getattr(land, "geoms", [land]):
                     x, y = poly.exterior.xy
                     ax.fill(x, y, color="#d9d4c7", lw=0.3, ec="#888")
-            ax.set_xlim(BOX[0] - 0.03, BOX[2] + 0.03); ax.set_ylim(BOX[1] - 0.03, BOX[3] + 0.04)
+            ax.set_xlim(13.98, 14.42); ax.set_ylim(40.58, 40.86)
             ax.set_aspect(1 / np.cos(np.radians(40.7)))
             ax.set_title(f"Vent de {s} (n={maps[s]['n']})", fontsize=9)
             ax.tick_params(labelsize=7)
